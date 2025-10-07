@@ -1,43 +1,94 @@
+const express = require("express");
+const fs = require("fs").promises;
+const path = require("path");
+
 const routerUser = express.Router();
 
-/*
-- Return all details from user.json file to client as JSON format
-*/
-router.get('/profile', (req,res) => {
-  res.send('This is profile router');
+// ---- helpers ----
+const USERS_PATH = path.resolve(process.cwd(), "user.json"); // unambiguous root path
+
+async function loadUsers() {
+  const raw = await fs.readFile(USERS_PATH, "utf8");
+  const json = JSON.parse(raw);
+  return Array.isArray(json) ? json : [json]; // normalize to array
+}
+
+function escapeHtml(str = "") {
+  return String(str)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#039;");
+}
+
+// ---- routes ----
+
+// GET /api/v1/user/profile
+// Return all details from user.json
+routerUser.get("/profile", async (_req, res) => {
+  try {
+    const users = await loadUsers();
+    res.json(users);
+  } catch (err) {
+    if (err.code === "ENOENT") {
+      return res.status(500).json({ status: false, message: `user.json not found at ${USERS_PATH}` });
+    }
+    if (err instanceof SyntaxError) {
+      return res.status(500).json({ status: false, message: "user.json is not valid JSON" });
+    }
+    console.error("Error reading user.json:", err);
+    res.status(500).json({ status: false, message: "Server error" });
+  }
 });
 
-
-
 /*
-- Modify /login router to accept username and password as JSON body parameter
-- Read data from user.json file
-- If username and  passsword is valid then send resonse as below 
-    {
-        status: true,
-        message: "User Is valid"
-    }
-- If username is invalid then send response as below 
-    {
-        status: false,
-        message: "User Name is invalid"
-    }
-- If passsword is invalid then send response as below 
-    {
-        status: false,
-        message: "Password is invalid"
-    }
+Modify /login to accept {username,password} in JSON, read user.json, and validate.
+Responses:
+- { status:true,  message:"User Is valid" }
+- { status:false, message:"User Name is invalid" }
+- { status:false, message:"Password is invalid" }
 */
-router.post('/login', (req,res) => {
-  res.send('This is login router');
+routerUser.post("/login", async (req, res) => {
+  try {
+    const { username, password } = req.body || {};
+    if (typeof username !== "string" || typeof password !== "string") {
+      return res.status(400).json({ status: false, message: "Please provide username and password" });
+    }
+
+    const users = await loadUsers();
+    const user = users.find(u => u && u.username === username);
+
+    if (!user) return res.json({ status: false, message: "User Name is invalid" });
+    if (user.password !== password) return res.json({ status: false, message: "Password is invalid" });
+
+    return res.json({ status: true, message: "User Is valid" });
+  } catch (err) {
+    if (err.code === "ENOENT") {
+      return res.status(500).json({ status: false, message: `user.json not found at ${USERS_PATH}` });
+    }
+    if (err instanceof SyntaxError) {
+      return res.status(500).json({ status: false, message: "user.json is not valid JSON" });
+    }
+    console.error("Login error:", err);
+    res.status(500).json({ status: false, message: "Server error" });
+  }
 });
 
 /*
-- Modify /logout route to accept username as parameter and display message
-    in HTML format like <b>${username} successfully logout.<b>
+Modify /logout to accept username as parameter and return HTML:
+<b>${username} successfully logout.</b>
+
+Supports either:
+- GET /api/v1/user/logout/:username
+- GET /api/v1/user/logout?username=foo
 */
-router.get('/logout', (req,res) => {
-  res.send('This is logout router');
+routerUser.get("/logout/:username?", (req, res) => {
+  const username = req.params.username || req.query.username;
+  if (!username) {
+    return res.status(400).type("html").send("<b>username is required</b>");
+  }
+  res.type("html").send(`<b>${escapeHtml(username)} successfully logout.</b>`);
 });
 
 module.exports = routerUser;

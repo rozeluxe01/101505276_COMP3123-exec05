@@ -61,10 +61,13 @@ app.use((err,req,res,next) => {
 **6. Explain the Purpose of `express.Router()` in the Code Above.**
 
 - Why is `express.Router()` used in Express.js applications, and how does it benefit the code structure?
+- ans: this is used to help organize the different routes that your application will use.
 
 **7. Error Handling in Express.js**
 
 - How would you implement error handling in the Express routes to ensure that any issues (such as file not found or server errors) are appropriately handled? Provide an example.
+- ans: use asyn functions that catches and throws an appropriate error for the said issue.
+- example would be the implementation that i used in users.js.
 
 ---
 
